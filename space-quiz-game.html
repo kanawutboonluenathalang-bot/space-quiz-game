@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ตะลุยอวกาศ — เกมตอบคำถามดาราศาสตร์</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --space-1:#0a0a2e;
+    --space-2:#1a0b3d;
+    --space-3:#2a0d52;
+    --gold:#FFD93D;
+    --gold-deep:#E8A317;
+    --pink:#FF6B9D;
+    --cyan:#6BCBFF;
+    --green:#6BE584;
+    --red:#FF5C7A;
+    --ink:#F5F5FA;
+    --panel:rgba(18,12,48,0.92);
+    font-family:'Kanit','Noto Sans Thai',sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;}
+  body{
+    background:#05051a;
+    display:flex;align-items:center;justify-content:center;
+    min-height:100dvh;padding:12px;
+    color:var(--ink);overflow:hidden;
+  }
+
+  /* ---- เวที / Game stage ---- */
+  #stage{
+    position:relative;width:100%;max-width:880px;aspect-ratio:16/9;
+    border-radius:18px;overflow:hidden;
+    box-shadow:0 0 0 2px rgba(107,203,255,.25), 0 24px 60px rgba(0,0,0,.6), inset 0 0 120px rgba(42,13,82,.6);
+    background:linear-gradient(180deg,var(--space-1),var(--space-2) 55%,var(--space-3));
+    user-select:none;touch-action:none;
+  }
+  canvas{display:block;width:100%;height:100%;}
+
+  /* นุ่มขอบจอ */
+  #stage::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(120% 90% at 50% 35%, transparent 55%, rgba(0,0,0,.45) 100%);
+    border-radius:18px;
+  }
+
+  /* ---- แถบคะแนน / HUD ---- */
+  #hud{
+    position:absolute;top:0;left:0;right:0;z-index:5;
+    display:flex;justify-content:space-between;align-items:center;
+    padding:12px 16px;pointer-events:none;
+    font-weight:700;letter-spacing:.3px;
+  }
+  .hud-pill{
+    background:rgba(10,8,30,.55);backdrop-filter:blur(4px);
+    border:1.5px solid rgba(107,203,255,.3);
+    padding:6px 14px;border-radius:999px;font-size:clamp(13px,2.4vw,18px);
+    display:flex;align-items:center;gap:7px;
+  }
+  #score-val{color:var(--gold);}
+  #lives{letter-spacing:2px;font-size:clamp(13px,2.6vw,19px);}
+
+  /* ---- ปุ่มเสียง ---- */
+  #mute-btn{
+    position:absolute;top:54px;right:12px;z-index:6;
+    width:38px;height:38px;border-radius:50%;cursor:pointer;
+    background:rgba(10,8,30,.55);border:1.5px solid rgba(107,203,255,.3);
+    color:var(--ink);font-size:17px;display:flex;align-items:center;justify-content:center;
+    transition:transform .1s;
+  }
+  #mute-btn:active{transform:scale(.9);}
+
+  /* ---- ปุ่มควบคุมบนหน้าจอ (มือถือ) ---- */
+  #touch{
+    position:absolute;left:0;right:0;bottom:0;z-index:5;
+    display:flex;justify-content:space-between;align-items:flex-end;
+    padding:0 14px 14px;pointer-events:none;
+  }
+  .pad{display:flex;gap:12px;pointer-events:auto;}
+  .ctrl{
+    width:clamp(52px,12vw,68px);height:clamp(52px,12vw,68px);border-radius:18px;
+    background:rgba(20,14,52,.7);border:2px solid rgba(107,203,255,.35);
+    color:var(--ink);font-size:clamp(20px,5vw,26px);font-weight:800;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 6px 0 rgba(0,0,0,.35);transition:transform .06s, box-shadow .06s;
+  }
+  .ctrl.jump{background:rgba(232,163,23,.28);border-color:var(--gold);width:clamp(66px,16vw,90px);}
+  .ctrl.pressed{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.35);background:rgba(107,203,255,.3);}
+  @media (hover:hover) and (pointer:fine){ #touch{opacity:.35;} }
+
+  /* ---- หน้าจอซ้อน (Overlays) ---- */
+  .overlay{
+    position:absolute;inset:0;z-index:20;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:24px;gap:14px;
+    background:radial-gradient(120% 100% at 50% 0%, rgba(42,13,82,.78), rgba(5,5,26,.94));
+    backdrop-filter:blur(2px);
+  }
+  .overlay.hidden{display:none;}
+  .title{
+    font-weight:800;line-height:1.05;margin:0;
+    font-size:clamp(30px,7.4vw,56px);
+    background:linear-gradient(180deg,#fff,var(--gold));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    text-shadow:0 0 30px rgba(255,217,61,.25);
+  }
+  .subtitle{margin:0;font-weight:500;opacity:.92;font-size:clamp(15px,3.2vw,21px);color:var(--cyan);}
+  .how{
+    background:var(--panel);border:1.5px solid rgba(107,203,255,.25);
+    border-radius:16px;padding:16px 20px;max-width:430px;width:100%;
+    text-align:left;font-size:clamp(13px,2.9vw,16px);line-height:1.85;font-weight:400;
+  }
+  .how b{color:var(--gold);font-weight:700;}
+  .how .row{display:flex;gap:9px;align-items:baseline;}
+  .how .k{color:var(--cyan);font-weight:700;min-width:74px;display:inline-block;}
+  .big-num{font-size:clamp(40px,10vw,68px);font-weight:800;margin:4px 0;}
+  .endline{font-size:clamp(16px,3.6vw,22px);font-weight:500;}
+  .endline b{color:var(--gold);font-weight:800;}
+
+  .btn{
+    cursor:pointer;border:none;border-radius:999px;
+    font-family:inherit;font-weight:700;letter-spacing:.5px;
+    font-size:clamp(16px,3.6vw,20px);padding:13px 38px;color:#1a0b3d;
+    background:linear-gradient(180deg,#FFE57A,var(--gold-deep));
+    box-shadow:0 8px 0 #9c6c08, 0 14px 24px rgba(0,0,0,.4);
+    transition:transform .08s, box-shadow .08s;
+  }
+  .btn:active{transform:translateY(5px);box-shadow:0 3px 0 #9c6c08, 0 6px 14px rgba(0,0,0,.4);}
+
+  /* ---- กล่องคำถาม / Quiz ---- */
+  #quiz{z-index:30;gap:18px;}
+  .q-card{
+    background:var(--panel);border:2px solid var(--gold);
+    border-radius:20px;padding:22px 22px 24px;max-width:560px;width:100%;
+    box-shadow:0 0 50px rgba(255,217,61,.18);
+  }
+  .q-tag{
+    display:inline-block;background:rgba(255,217,61,.16);color:var(--gold);
+    font-weight:700;font-size:13px;padding:4px 12px;border-radius:999px;margin-bottom:12px;
+    border:1px solid rgba(255,217,61,.35);
+  }
+  .q-text{font-size:clamp(18px,4vw,24px);font-weight:600;line-height:1.4;margin:0 0 18px;}
+  .answers{display:grid;grid-template-columns:1fr 1fr;gap:11px;}
+  @media (max-width:460px){ .answers{grid-template-columns:1fr;} }
+  .ans{
+    cursor:pointer;text-align:left;font-family:inherit;
+    background:rgba(107,203,255,.08);border:1.6px solid rgba(107,203,255,.3);
+    color:var(--ink);border-radius:13px;padding:13px 15px;
+    font-size:clamp(14px,3.1vw,17px);font-weight:500;line-height:1.35;
+    display:flex;gap:11px;align-items:center;transition:.12s;
+  }
+  .ans:hover{background:rgba(107,203,255,.16);border-color:var(--cyan);}
+  .ans .lab{
+    flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    background:rgba(255,255,255,.1);font-weight:800;font-size:14px;color:var(--cyan);
+  }
+  .ans.correct{background:rgba(107,229,132,.2);border-color:var(--green);color:#fff;}
+  .ans.correct .lab{background:var(--green);color:#06321a;}
+  .ans.wrong{background:rgba(255,92,122,.18);border-color:var(--red);}
+  .ans.wrong .lab{background:var(--red);color:#3a0010;}
+  .ans:disabled{cursor:default;}
+  .q-feedback{margin-top:15px;font-weight:700;font-size:clamp(16px,3.4vw,20px);min-height:24px;}
+
+  /* ---- Intro Screen ---- */
+  #intro{z-index:25;padding:18px 20px 16px;}
+  .intro-slide{
+    width:100%;max-width:560px;
+    display:flex;flex-direction:column;align-items:center;gap:11px;
+    opacity:0;transition:opacity .35s ease;pointer-events:none;position:absolute;
+  }
+  .intro-slide.active{opacity:1;pointer-events:auto;position:relative;}
+
+  .intro-title{
+    font-size:clamp(20px,4.8vw,34px);font-weight:800;margin:0;line-height:1.1;
+    background:linear-gradient(160deg,#fff 30%,var(--gold));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .intro-sub{
+    font-size:clamp(12px,2.4vw,15px);color:var(--cyan);font-weight:500;
+    margin:0;opacity:.9;letter-spacing:.3px;
+  }
+  .story-box{
+    background:rgba(10,6,32,.72);border:1.5px solid rgba(107,203,255,.22);
+    border-radius:16px;padding:14px 18px;width:100%;
+    font-size:clamp(13px,2.6vw,15px);line-height:1.9;font-weight:400;text-align:left;
+    backdrop-filter:blur(4px);
+  }
+  .story-box .story-row{display:flex;gap:9px;align-items:baseline;margin-bottom:2px;}
+  .story-box .si{color:var(--gold);font-weight:700;flex:none;min-width:18px;}
+  .timer-badge{
+    display:inline-flex;align-items:center;gap:7px;
+    background:rgba(255,92,122,.18);border:1.5px solid var(--red);
+    color:var(--red);border-radius:999px;padding:5px 16px;
+    font-size:clamp(13px,2.6vw,15px);font-weight:700;
+  }
+
+  .boss-grid{
+    display:grid;grid-template-columns:1fr 1fr;gap:9px;width:100%;
+  }
+  @media(max-width:420px){.boss-grid{grid-template-columns:1fr;}}
+  .boss-card{
+    background:rgba(10,6,32,.72);border:1.5px solid rgba(107,203,255,.2);
+    border-radius:14px;padding:11px 13px;text-align:left;
+    backdrop-filter:blur(4px);transition:border-color .2s;
+  }
+  .boss-card:hover{border-color:var(--cyan);}
+  .boss-card .bc-icon{font-size:clamp(18px,3.5vw,22px);line-height:1;}
+  .boss-card .bc-stage{
+    font-size:11px;font-weight:600;color:var(--cyan);opacity:.8;
+    margin:3px 0 1px;letter-spacing:.5px;
+  }
+  .boss-card .bc-name{
+    font-size:clamp(13px,2.4vw,15px);font-weight:700;color:var(--gold);margin:0 0 4px;
+  }
+  .boss-card .bc-topic{
+    font-size:clamp(11px,2vw,13px);font-weight:400;opacity:.85;line-height:1.45;
+  }
+
+  .intro-nav{
+    display:flex;align-items:center;justify-content:space-between;
+    width:100%;gap:10px;margin-top:4px;
+  }
+  .skip-btn{
+    background:none;border:1px solid rgba(255,255,255,.2);color:rgba(255,255,255,.45);
+    font-family:inherit;font-size:clamp(12px,2.2vw,14px);font-weight:500;
+    padding:7px 16px;border-radius:999px;cursor:pointer;
+    transition:opacity .15s;flex:none;
+  }
+  .skip-btn:hover{opacity:.8;}
+  .dot-row{display:flex;gap:6px;align-items:center;}
+  .dot{
+    width:7px;height:7px;border-radius:50%;
+    background:rgba(255,255,255,.25);transition:background .25s,transform .25s;
+  }
+  .dot.on{background:var(--gold);transform:scale(1.3);}
+  .btn-sm{
+    cursor:pointer;border:none;border-radius:999px;
+    font-family:inherit;font-weight:700;font-size:clamp(14px,2.8vw,17px);
+    padding:10px 26px;color:#1a0b3d;
+    background:linear-gradient(180deg,#FFE57A,var(--gold-deep));
+    box-shadow:0 6px 0 #9c6c08,0 10px 20px rgba(0,0,0,.35);
+    transition:transform .08s,box-shadow .08s;flex:none;
+  }
+  .btn-sm:active{transform:translateY(4px);box-shadow:0 2px 0 #9c6c08;}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="800" height="450"></canvas>
+
+  <!-- แถบคะแนน -->
+  <div id="hud">
+    <div class="hud-pill">คะแนน: <span id="score-val">0</span></div>
+    <div class="hud-pill">ชีวิต: <span id="lives">❤️❤️❤️</span></div>
+  </div>
+  <button id="mute-btn" aria-label="เปิด/ปิดเสียง">🔊</button>
+
+  <!-- ปุ่มควบคุมบนหน้าจอ -->
+  <div id="touch">
+    <div class="pad">
+      <div class="ctrl" id="btn-left">◀</div>
+      <div class="ctrl" id="btn-right">▶</div>
+    </div>
+    <div class="pad">
+      <div class="ctrl jump" id="btn-jump">▲</div>
+    </div>
+  </div>
+
+  <!-- ══════════════ INTRO SCREEN ══════════════ -->
+  <div class="overlay" id="intro">
+
+    <!-- สไลด์ 1 : เรื่องย่อ -->
+    <div class="intro-slide active" id="intro-s1">
+      <p class="intro-sub">🌌 ศึกพิภพแห่งกำเนิดจักรวาล</p>
+      <h1 class="intro-title">ภารกิจสุดท้าย<br>ของมนุษยชาติ</h1>
+
+      <div class="story-box">
+        <div class="story-row"><span class="si">📡</span><span>ปี 2401 — สัญญาณผิดปกติแผ่คลื่นจากใจกลางอวกาศลึก สิ่งมีชีวิตโบราณจากจุดกำเนิดเอกภพตื่นขึ้นแล้ว</span></div>
+        <div class="story-row"><span class="si">💥</span><span>มันกำลังดูดกลืนพลังงานจากทุกกาแล็กซี รวมถึงทางช้างเผือกของเรา</span></div>
+        <div class="story-row"><span class="si">🚀</span><span>กัปตัน <b style="color:var(--cyan)">ไอรา โซลิส</b> รับภารกิจเดี่ยว บนยาน <b style="color:var(--gold)">Genesis Breaker</b> มุ่งสู่ความมืดระหว่างกาแล็กซี</span></div>
+        <div class="story-row"><span class="si">⚔️</span><span>ต้องเอาชนะ 4 บอสด้วยความรู้ดาราศาสตร์ เพื่อหยุด <b style="color:var(--red)">SINGULARITY</b> เจ้าแห่งจุดกำเนิด</span></div>
+      </div>
+
+      <div class="timer-badge">⏰ เวลาเหลือ 72 ชั่วโมง</div>
+
+      <div class="intro-nav">
+        <button class="skip-btn" id="intro-skip">ข้าม</button>
+        <div class="dot-row">
+          <div class="dot on" id="dot0"></div>
+          <div class="dot"    id="dot1"></div>
+        </div>
+        <button class="btn-sm" id="intro-next">ถัดไป ▶</button>
+      </div>
+    </div>
+
+    <!-- สไลด์ 2 : ความรู้ที่จะได้เรียนรู้ -->
+    <div class="intro-slide" id="intro-s2">
+      <p class="intro-sub">📚 ในเกมนี้คุณจะได้เรียนรู้</p>
+      <h1 class="intro-title">4 ความลับของจักรวาล</h1>
+
+      <div class="boss-grid">
+        <div class="boss-card">
+          <div class="bc-icon">🌌</div>
+          <div class="bc-stage">ด่านที่ 1</div>
+          <div class="bc-name">EXPANDER</div>
+          <div class="bc-topic">กฎของฮับเบิล — ยิ่งไกลยิ่งเร็ว<br>เอกภพขยายตัวอยู่ตลอดเวลา</div>
+        </div>
+        <div class="boss-card">
+          <div class="bc-icon">🌡️</div>
+          <div class="bc-stage">ด่านที่ 2</div>
+          <div class="bc-name">CMB WRAITH</div>
+          <div class="bc-topic">รังสีไมโครเวฟพื้นหลัง 2.73K<br>หลักฐานสำคัญของบิ๊กแบง</div>
+        </div>
+        <div class="boss-card">
+          <div class="bc-icon">🌀</div>
+          <div class="bc-stage">ด่านที่ 3</div>
+          <div class="bc-name">MORPHEUS</div>
+          <div class="bc-topic">4 รูปแบบกาแล็กซี &amp; โครงสร้าง<br>ทางช้างเผือกของเรา</div>
+        </div>
+        <div class="boss-card">
+          <div class="bc-icon">💥</div>
+          <div class="bc-stage">บอสสุดท้าย</div>
+          <div class="bc-name">SINGULARITY</div>
+          <div class="bc-topic">กำเนิดอนุภาค อะตอม ดาวฤกษ์<br>และกาแล็กซีแรกของจักรวาล</div>
+        </div>
+      </div>
+
+      <div class="intro-nav">
+        <button class="skip-btn" id="intro-back">◀ ย้อนกลับ</button>
+        <div class="dot-row">
+          <div class="dot"    id="dot0b"></div>
+          <div class="dot on" id="dot1b"></div>
+        </div>
+        <button class="btn-sm" id="intro-go">เริ่มผจญภัย 🚀</button>
+      </div>
+    </div>
+
+  </div><!-- /#intro -->
+
+  <!-- หน้าเริ่มเกม (ซ่อนไว้ก่อน — intro จะเปิดให้เอง) -->
+  <div class="overlay hidden" id="start-screen">
+    <h1 class="title">🚀 ตะลุยอวกาศ</h1>
+    <p class="subtitle">เกมตอบคำถามดาราศาสตร์</p>
+    <div class="how">
+      <div class="row"><span class="k">เดิน</span><span>◀ ▶ หรือปุ่มลูกศรซ้าย-ขวา</span></div>
+      <div class="row"><span class="k">กระโดด</span><span>▲ / ↑ / เว้นวรรค — กดซ้ำเพื่อ<b>กระโดด 2 ชั้น</b></span></div>
+      <div class="row"><span class="k">ตอบคำถาม</span><span>แตะกล่อง <b>?</b> ด้านไหนก็ได้</span></div>
+      <div class="row"><span class="k">เก็บดาว</span><span>เก็บ ⭐ เพื่อรับคะแนน</span></div>
+      <div class="row"><span class="k">จบด่าน</span><span>ไปให้ถึงธง 🚩 ทางขวาสุด</span></div>
+    </div>
+    <button class="btn" id="start-btn">เริ่มเล่น</button>
+  </div>
+
+  <!-- กล่องคำถาม -->
+  <div class="overlay hidden" id="quiz">
+    <div class="q-card">
+      <span class="q-tag" id="q-tag">คำถาม</span>
+      <p class="q-text" id="q-text"></p>
+      <div class="answers" id="answers"></div>
+      <div class="q-feedback" id="q-feedback"></div>
+    </div>
+  </div>
+
+  <!-- หน้าจบเกม -->
+  <div class="overlay hidden" id="end-screen">
+    <h1 class="title" id="end-title">จบเกม</h1>
+    <div class="big-num" id="end-emoji">🎉</div>
+    <p class="endline">คะแนนรวมของคุณ: <b id="end-score">0</b></p>
+    <button class="btn" id="restart-btn">เล่นอีกครั้ง</button>
+  </div>
+</div>
+
+<script>
+/* ============================================================================
+   ⭐⭐⭐  เพิ่ม / แก้ไข "คำถาม" ของคุณตรงนี้  ⭐⭐⭐
+   ----------------------------------------------------------------------------
+   • ตอนนี้เป็นคำถามตัวอย่าง 3 ข้อ (เพื่อให้ทดลองเล่นได้ทันที)
+   • ลบออกแล้วใส่คำถามดาราศาสตร์ของคุณเองได้เลย
+   • แต่ละข้อมี 3 ส่วน:
+        question : ข้อความคำถาม (พิมพ์เป็นภาษาไทยได้)
+        answers  : ตัวเลือก 4 ข้อ  (เรียงตามต้องการ)
+        correct  : ลำดับของคำตอบที่ถูก  → 0 = ข้อแรก, 1 = ข้อสอง, 2, 3
+   • ใส่กี่ข้อก็ได้ กล่อง ? ในเกมจะวนใช้คำถามให้เองอัตโนมัติ
+   • ถ้าปล่อยให้ว่าง ( const QUESTIONS = []; ) กล่อง ? จะกลายเป็นเหรียญโบนัสแทน
+   ========================================================================== */
+const QUESTIONS = [
+  {
+    question: "ดาวเคราะห์ดวงใดอยู่ใกล้ดวงอาทิตย์มากที่สุด?",
+    answers: ["ดาวพุธ", "ดาวศุกร์", "โลก", "ดาวอังคาร"],
+    correct: 0
+  },
+  {
+    question: "ดาวเคราะห์ดวงใดที่ถูกเรียกว่า \"ดาวเคราะห์สีแดง\"?",
+    answers: ["ดาวพฤหัสบดี", "ดาวอังคาร", "ดาวเสาร์", "ดาวเนปจูน"],
+    correct: 1
+  },
+  {
+    question: "ดวงอาทิตย์ของเราจัดเป็นวัตถุท้องฟ้าประเภทใด?",
+    answers: ["ดาวเคราะห์", "ดาวหาง", "ดาวฤกษ์", "ดาวเคราะห์น้อย"],
+    correct: 2
+  },
+];
+/* =====================  จบส่วนที่ต้องแก้ไข  ============================== */
+
+
+// ====================== ตั้งค่าโลกของเกม ======================
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const LEVEL_W = 3000;
+const GROUND_Y = 400;
+
+const GRAVITY = 0.6, JUMP_V = -12.5, MOVE = 3.5, MAX_FALL = 14;
+const MAX_JUMPS = 2;   // กระโดดได้สูงสุดกี่ครั้งก่อนแตะพื้น (2 = double jump)
+
+// พื้นและแท่นต่าง ๆ (มี "หลุม" ให้กระโดดข้าม 2 จุด)
+const SOLIDS = [
+  {x:0,    y:GROUND_Y, w:700,  h:120},   // พื้นช่วงแรก  (หลุม 700–820)
+  {x:820,  y:GROUND_Y, w:680,  h:120},   // พื้นช่วงสอง  (หลุม 1500–1600)
+  {x:1600, y:GROUND_Y, w:1400, h:120},   // พื้นจนถึงเส้นชัย
+  // แท่นลอย
+  {x:300,  y:300, w:120, h:22},
+  {x:520,  y:240, w:120, h:22},
+  {x:980,  y:300, w:140, h:22},
+  {x:1150, y:260, w:120, h:22},
+  {x:1750, y:300, w:150, h:22},
+  {x:2050, y:240, w:120, h:22},
+  {x:2350, y:300, w:150, h:22},
+];
+
+// ตำแหน่งกล่องคำถาม ?  (qi = ใช้คำถามข้อที่เท่าไร, วนอัตโนมัติ)
+const BLOCK_DEFS = [
+  {x:180,  y:260}, {x:600,  y:220}, {x:980,  y:240},
+  {x:1300, y:200}, {x:1850, y:240}, {x:2200, y:200}, {x:2500, y:260},
+];
+
+// ดาวสำหรับเก็บ ⭐
+const STAR_DEFS = [
+  {x:360,y:320},{x:600,y:300},{x:760,y:250},{x:980,y:300},{x:1190,y:215},
+  {x:1550,y:250},{x:1790,y:255},{x:2090,y:200},{x:2390,y:255},{x:2750,y:340},
+];
+
+const GOAL_X = 2900;  // ตำแหน่งธงเส้นชัย
+
+// ====================== ตัวแปรสถานะ ======================
+let state = 'start';        // start | play | quiz | end
+let score = 0, lives = 3;
+let cameraX = 0, frame = 0;
+let player, blocks, stars, particles, popups, goal, bgStars, planets;
+let lastSafe = {x:60, y:340};
+let activeBlock = null;
+
+const keys = {left:false, right:false, jump:false, jumpLock:false};
+
+// ====================== DEBUG SYSTEM ======================
+let debugMode = false;
+let _fpsArr = [], _lastFpsT = performance.now(), _fps = 60;
+const _errLog = [];   // เก็บ error ล่าสุด 5 รายการ
+
+// Hook console.error → แสดงใน debug panel
+const _origConsoleErr = console.error.bind(console);
+console.error = (...args) => {
+  _origConsoleErr(...args);
+  const msg = args.map(x => x instanceof Error ? x.message : String(x)).join(' ');
+  const t = new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  _errLog.unshift('[' + t + '] ' + msg.slice(0, 70));
+  if(_errLog.length > 5) _errLog.length = 5;
+};
+// Hook window error → แสดงใน debug panel
+window.onerror = (msg, _src, line, col) => {
+  const t = new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  _errLog.unshift('[' + t + '] ' + String(msg).slice(0,60) + ' (' + line + ':' + col + ')');
+  if(_errLog.length > 5) _errLog.length = 5;
+  return false;
+};
+
+// ====================== เสียง (Web Audio) ======================
+let audioCtx = null, muted = false;
+function initAudio(){
+  if(!audioCtx){ try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+  if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function beep(freq, dur, type='square', vol=0.14){
+  if(muted || !audioCtx) return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type; o.frequency.value = freq;
+  o.connect(g); g.connect(audioCtx.destination);
+  const t = audioCtx.currentTime;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.start(t); o.stop(t + dur);
+}
+const sfx = {
+  jump(){ beep(540,0.12,'square',0.11); },
+  jump2(){ beep(720,0.09,'square',0.12); setTimeout(()=>beep(980,0.1,'square',0.10),45); },
+  star(){ [660,880,1100].forEach((f,i)=>setTimeout(()=>beep(f,0.09,'square',0.12),i*55)); },
+  bump(){ beep(220,0.1,'square',0.13); },
+  correct(){ [523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.16,'triangle',0.16),i*85)); },
+  wrong(){ beep(170,0.28,'sawtooth',0.16); setTimeout(()=>beep(120,0.3,'sawtooth',0.14),120); },
+  win(){ [523,587,659,784,880,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.22,'triangle',0.18),i*130)); },
+  lose(){ [392,330,262].forEach((f,i)=>setTimeout(()=>beep(f,0.3,'sawtooth',0.15),i*180)); },
+};
+
+// ====================== เริ่มด่านใหม่ ======================
+function resetLevel(){
+  score = 0; lives = 3; cameraX = 0;
+  player = {x:60, y:360, w:30, h:40, vx:0, vy:0, onGround:true, facing:1, walk:0, jumpsLeft:MAX_JUMPS};
+  lastSafe = {x:60, y:360};
+  blocks = BLOCK_DEFS.map((b,i)=>({x:b.x, y:b.y, w:44, h:44, used:false, qi:i, bump:0}));
+  stars  = STAR_DEFS.map(s=>({x:s.x, y:s.y, r:11, got:false, spin:Math.random()*6}));
+  goal   = {x:GOAL_X, reached:false};
+  particles = []; popups = [];
+  // ดาวฉากหลัง (พารัลแลกซ์)
+  bgStars = [];
+  for(let i=0;i<140;i++){
+    bgStars.push({x:Math.random()*LEVEL_W, y:Math.random()*H, s:Math.random()*1.8+0.4,
+                  tw:Math.random()*6, depth:Math.random()*0.5+0.15});
+  }
+  // ดาวเคราะห์ฉากหลัง
+  planets = [
+    {x:340, y:110, r:46, c1:'#ff9d6b', c2:'#c43b6b', ring:true, depth:0.4},
+    {x:1250,y:130, r:34, c1:'#6bcbff', c2:'#2a5bd7', ring:false, depth:0.5},
+    {x:2200,y:95,  r:54, c1:'#b58bff', c2:'#5a2da8', ring:true, depth:0.35},
+  ];
+  updateHUD();
+}
+
+function updateHUD(){
+  document.getElementById('score-val').textContent = score;
+  document.getElementById('lives').textContent = lives>0 ? '❤️'.repeat(lives) : '💔';
+}
+
+// ====================== Input ======================
+function setKey(name, val){
+  if(name==='jump' && val && !keys.jump) keys.jumpLock = false;
+  keys[name] = val;
+}
+window.addEventListener('keydown', e=>{
+  if(['ArrowLeft','ArrowRight','ArrowUp','Space'].includes(e.code)) e.preventDefault();
+  if(e.code==='ArrowLeft'||e.code==='KeyA') setKey('left',true);
+  if(e.code==='ArrowRight'||e.code==='KeyD') setKey('right',true);
+  if(e.code==='ArrowUp'||e.code==='KeyW'||e.code==='Space') setKey('jump',true);
+  // [FIX] F1 → toggle debug overlay
+  if(e.code==='F1'){ e.preventDefault(); debugMode = !debugMode; }
+  // ตอบคำถามด้วยปุ่ม 1–4
+  if(state==='quiz' && ['Digit1','Digit2','Digit3','Digit4'].includes(e.code)){
+    const i = +e.code.slice(5)-1;
+    const btn = document.querySelectorAll('#answers .ans')[i];
+    if(btn && !btn.disabled) btn.click();
+  }
+});
+window.addEventListener('keyup', e=>{
+  if(e.code==='ArrowLeft'||e.code==='KeyA') setKey('left',false);
+  if(e.code==='ArrowRight'||e.code==='KeyD') setKey('right',false);
+  if(e.code==='ArrowUp'||e.code==='KeyW'||e.code==='Space') setKey('jump',false);
+});
+// [BUG-04 FIX] release all keys when window loses focus → ป้องกันปุ่มค้าง
+window.addEventListener('blur', () => {
+  keys.left = keys.right = keys.jump = false;
+  keys.jumpLock = false;
+});
+function bindTouch(id, name){
+  const el = document.getElementById(id);
+  const on = e=>{ e.preventDefault(); setKey(name,true); el.classList.add('pressed'); initAudio(); };
+  const off= e=>{ e.preventDefault(); setKey(name,false); el.classList.remove('pressed'); };
+  el.addEventListener('touchstart',on,{passive:false});
+  el.addEventListener('touchend',off,{passive:false});
+  el.addEventListener('touchcancel',off,{passive:false});
+  el.addEventListener('mousedown',on);
+  el.addEventListener('mouseup',off);
+  el.addEventListener('mouseleave',off);
+}
+bindTouch('btn-left','left'); bindTouch('btn-right','right'); bindTouch('btn-jump','jump');
+
+document.getElementById('mute-btn').addEventListener('click', ()=>{
+  muted = !muted;
+  document.getElementById('mute-btn').textContent = muted ? '🔇' : '🔊';
+});
+
+// Debug 🐛 button on canvas (bottom-left corner) — for mobile
+function _canvasHit(e){
+  const rect = canvas.getBoundingClientRect();
+  const sx = W / rect.width, sy = H / rect.height;
+  const src = e.touches ? e.touches[0] : e;
+  const cx = (src.clientX - rect.left) * sx;
+  const cy = (src.clientY - rect.top)  * sy;
+  // 🐛 zone: x=8 y=H-34 w=34 h=26
+  if(cx >= 8 && cx <= 42 && cy >= H-34 && cy <= H-8){
+    debugMode = !debugMode;
+    if(e.touches) e.preventDefault();
+  }
+  // CLR errors zone (only when panel open and errors exist)
+  if(debugMode && _errLog.length > 0){
+    if(cx >= 182 && cx <= 218 && cy >= 8 && cy <= 38){ _errLog.length = 0; }
+  }
+}
+canvas.addEventListener('click',      _canvasHit);
+canvas.addEventListener('touchstart', _canvasHit, {passive:false});
+
+// ====================== ปุ่มเริ่ม / เล่นใหม่ ======================
+document.getElementById('start-btn').addEventListener('click', ()=>{
+  initAudio(); resetLevel(); state='play';
+  document.getElementById('start-screen').classList.add('hidden');
+});
+document.getElementById('restart-btn').addEventListener('click', ()=>{
+  initAudio(); resetLevel(); state='play';
+  document.getElementById('end-screen').classList.add('hidden');
+});
+
+// ====================== Intro Screen ======================
+(function(){
+  const intro  = document.getElementById('intro');
+  const s1     = document.getElementById('intro-s1');
+  const s2     = document.getElementById('intro-s2');
+  const startScr = document.getElementById('start-screen');
+
+  function showSlide(n){
+    s1.classList.toggle('active', n===0);
+    s2.classList.toggle('active', n===1);
+    // dot indicators
+    ['dot0','dot1'].forEach((id,i)=>{
+      const el=document.getElementById(id); if(el) el.classList.toggle('on',i===n);
+    });
+    ['dot0b','dot1b'].forEach((id,i)=>{
+      const el=document.getElementById(id); if(el) el.classList.toggle('on',i===n);
+    });
+  }
+
+  function closeIntro(){
+    intro.classList.add('hidden');
+    startScr.classList.remove('hidden');
+  }
+
+  document.getElementById('intro-next').addEventListener('click', ()=> showSlide(1));
+  document.getElementById('intro-back').addEventListener('click', ()=> showSlide(0));
+  document.getElementById('intro-skip').addEventListener('click', closeIntro);
+  document.getElementById('intro-go' ).addEventListener('click', closeIntro);
+})();
+
+
+function aabb(a,b){ return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y; }
+
+function update(){
+  frame++;
+  if(state!=='play') return;
+
+  // แนวนอน
+  player.vx = (keys.right?MOVE:0) - (keys.left?MOVE:0);
+  if(player.vx>0) player.facing=1; else if(player.vx<0) player.facing=-1;
+  player.x += player.vx;
+  if(player.x < 0) player.x = 0;
+  if(player.x > LEVEL_W - player.w) player.x = LEVEL_W - player.w;
+  for(const s of SOLIDS){
+    if(aabb(player,s)){
+      if(player.vx>0) player.x = s.x - player.w;
+      else if(player.vx<0) player.x = s.x + s.w;
+    }
+  }
+  // หมายเหตุ: กล่องคำถามไม่เป็น "ของแข็ง" อีกต่อไป
+  // ผู้เล่นเดินทะลุได้ และเมื่อสัมผัสจะเข้าหน้าคำถามทันที (ดูบล็อกด้านล่าง)
+
+  // ====================== กระโดด (รองรับ Double Jump) ======================
+  if(keys.jump && !keys.jumpLock && player.jumpsLeft > 0){
+    const isAirJump = !player.onGround;               // ครั้งที่ 2 = กระโดดกลางอากาศ
+    player.vy = JUMP_V;
+    player.onGround = false;
+    player.jumpsLeft--;
+    keys.jumpLock = true;
+    if(isAirJump){
+      sfx.jump2();
+      // เอฟเฟกต์ฝุ่นวงตอนกระโดดชั้นสอง
+      for(let i=0;i<12;i++) particles.push(makeSpark(player.x+player.w/2, player.y+player.h, '#6BCBFF'));
+    } else {
+      sfx.jump();
+    }
+  }
+  if(!keys.jump) keys.jumpLock = false;
+
+  // แนวตั้ง
+  player.vy += GRAVITY;
+  if(player.vy > MAX_FALL) player.vy = MAX_FALL;
+  player.y += player.vy;
+  player.onGround=false;
+
+  // ชนเฉพาะแท่น/พื้น (ของแข็ง) — ยืนบนได้ / หัวชนเด้ง
+  for(const s of SOLIDS){
+    if(aabb(player,s)){
+      if(player.vy>0){ player.y = s.y - player.h; player.vy=0; player.onGround=true; player.jumpsLeft = MAX_JUMPS; }
+      else if(player.vy<0){ player.y = s.y + s.h; player.vy=0; }
+    }
+  }
+
+  // ====================== กล่องคำถาม: แตะด้านไหนก็เข้าหน้าคำถามทันที ======================
+  for(const b of blocks){
+    if(!b.used && aabb(player, b)){
+      b.bump = 10;
+      triggerBlock(b);
+      break;   // เปิดทีละกล่อง
+    }
+  }
+
+  // เดินเอฟเฟกต์
+  if(player.onGround && Math.abs(player.vx)>0.1) player.walk += 0.25; else player.walk = 0;
+
+  // จุดปลอดภัยล่าสุด (ไว้เกิดใหม่เวลาตกหลุม)
+  if(player.onGround && state==='play'){ lastSafe = {x:player.x, y:player.y}; }
+
+  // ตกหลุม
+  if(player.y > H + 120){
+    loseLife(true);
+  }
+
+  // เก็บดาว
+  for(const st of stars){
+    if(st.got) continue;
+    const sb = {x:st.x-st.r, y:st.y-st.r, w:st.r*2, h:st.r*2};
+    if(aabb(player,sb)){
+      st.got=true; score+=50; updateHUD(); sfx.star();
+      addPopup(st.x, st.y, '+50', '#FFD93D');
+      for(let i=0;i<10;i++) particles.push(makeSpark(st.x,st.y,'#FFD93D'));
+    }
+  }
+
+  // ถึงเส้นชัย
+  if(!goal.reached && player.x + player.w > GOAL_X){
+    goal.reached=true; endGame(true);
+  }
+
+  // กล้องตามผู้เล่น
+  let targetCam = player.x - W*0.38;
+  cameraX += (targetCam - cameraX)*0.12;
+  cameraX = Math.max(0, Math.min(LEVEL_W - W, cameraX));
+
+  // อัปเดตอนุภาค
+  for(const p of particles){ p.x+=p.vx; p.y+=p.vy; p.vy+=0.25; p.life--; }
+  particles = particles.filter(p=>p.life>0);
+  for(const p of popups){ p.y-=0.8; p.life--; }
+  popups = popups.filter(p=>p.life>0);
+  for(const b of blocks) if(b.bump>0) b.bump--;
+}
+
+function makeSpark(x,y,c){
+  const a=Math.random()*Math.PI*2, sp=Math.random()*4+1;
+  return {x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-2,life:24+Math.random()*12,c,r:Math.random()*3+1};
+}
+function addPopup(x,y,text,c){ popups.push({x,y,text,c,life:50}); }
+
+function loseLife(fell){
+  lives--; updateHUD();
+  if(lives<=0){ endGame(false); return; }
+  sfx.wrong();
+  if(fell){
+    player.x = Math.max(0,lastSafe.x-10); player.y = lastSafe.y;
+  }
+  // [BUG-05 FIX] always reset velocity — prevents mid-air drift after wrong quiz answer
+  player.vx = 0; player.vy = 0;
+}
+
+// ====================== กล่องคำถาม / Quiz ======================
+function triggerBlock(block){
+  sfx.bump();
+  block.used = true;
+  if(QUESTIONS.length === 0){
+    // ไม่มีคำถาม → เป็นเหรียญโบนัส
+    score += 100; updateHUD();
+    addPopup(block.x+22, block.y, '+100', '#FFD93D');
+    for(let i=0;i<12;i++) particles.push(makeSpark(block.x+22,block.y+10,'#FFD93D'));
+    return;
+  }
+  activeBlock = block;
+  openQuiz(QUESTIONS[block.qi % QUESTIONS.length]);
+}
+
+function openQuiz(q){
+  state = 'quiz';
+  // [BUG-02 FIX] reset jumpLock too, so player can jump immediately after quiz closes
+  keys.left = keys.right = keys.jump = false;
+  keys.jumpLock = false;
+  player.walk = 0;
+  const quiz = document.getElementById('quiz');
+  document.getElementById('q-text').textContent = q.question;
+  document.getElementById('q-feedback').textContent = '';
+  document.getElementById('q-feedback').className = 'q-feedback';
+  const wrap = document.getElementById('answers');
+  wrap.innerHTML='';
+  const labels = ['A','B','C','D'];
+  q.answers.forEach((ans,i)=>{
+    const btn = document.createElement('button');
+    btn.className='ans';
+    btn.innerHTML = `<span class="lab">${labels[i]}</span><span>${ans}</span>`;
+    btn.addEventListener('click', ()=> answerQuiz(i, q, wrap));
+    wrap.appendChild(btn);
+  });
+  quiz.classList.remove('hidden');
+}
+
+function answerQuiz(choice, q, wrap){
+  const btns = wrap.querySelectorAll('.ans');
+  btns.forEach(b=>b.disabled=true);
+  const fb = document.getElementById('q-feedback');
+  const correct = q.correct;
+  btns[correct].classList.add('correct');
+  if(choice === correct){
+    score += 200; updateHUD();
+    fb.textContent = '✅ ถูกต้อง! +200 คะแนน';
+    fb.className = 'q-feedback ok';
+    sfx.correct();
+    if(activeBlock){
+      for(let i=0;i<14;i++) particles.push(makeSpark(activeBlock.x+22,activeBlock.y,'#6BE584'));
+      addPopup(activeBlock.x+22, activeBlock.y, '+200', '#6BE584');
+    }
+  } else {
+    btns[choice].classList.add('wrong');
+    fb.textContent = '❌ ยังไม่ถูก เสีย 1 ชีวิต';
+    fb.className = 'q-feedback no';
+    sfx.wrong();
+    lives--; updateHUD();
+  }
+  setTimeout(()=>{
+    document.getElementById('quiz').classList.add('hidden');
+    activeBlock = null;
+    if(lives<=0){ endGame(false); }
+    else { state='play'; }
+  }, 1100);
+}
+
+// ====================== จบเกม ======================
+function endGame(win){
+  state='end';
+  const es = document.getElementById('end-screen');
+  document.getElementById('end-title').textContent = win ? 'ยอดเยี่ยม!' : 'เกมจบแล้ว';
+  document.getElementById('end-emoji').textContent = win ? '🎉🚀' : '💥';
+  document.getElementById('end-score').textContent = score;
+  document.getElementById('restart-btn').textContent = win ? 'เล่นอีกครั้ง' : 'ลองใหม่อีกครั้ง';
+  es.classList.remove('hidden');
+  win ? sfx.win() : sfx.lose();
+}
+
+// ====================== วาดภาพ / Render ======================
+function draw(){
+  // ท้องฟ้า
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#0a0a2e'); g.addColorStop(0.55,'#1a0b3d'); g.addColorStop(1,'#2a0d52');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+
+  // ดาวฉากหลัง
+  for(const s of bgStars){
+    const sx = s.x - cameraX*s.depth;
+    const wrapped = ((sx % LEVEL_W) + LEVEL_W) % LEVEL_W;
+    if(wrapped > W+5) continue;
+    const tw = 0.5 + 0.5*Math.abs(Math.sin(frame*0.03 + s.tw));
+    ctx.globalAlpha = 0.3 + tw*0.6;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(wrapped, s.y, s.s, s.s);
+  }
+  ctx.globalAlpha = 1;
+
+  // ดาวเคราะห์
+  for(const p of planets) drawPlanet(p);
+
+  // แท่น/พื้น
+  for(const s of SOLIDS) drawPlatform(s);
+
+  // กล่องคำถาม
+  for(const b of blocks) drawBlock(b);
+
+  // ดาวเก็บได้
+  for(const st of stars){ if(!st.got) drawStar(st); }
+
+  // ธงเส้นชัย
+  drawGoal();
+
+  // ผู้เล่น
+  drawAstronaut(player);
+
+  // อนุภาค
+  for(const p of particles){
+    ctx.globalAlpha = Math.max(0,p.life/30);
+    ctx.fillStyle = p.c;
+    ctx.beginPath(); ctx.arc(p.x-cameraX, p.y, p.r, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+
+  // ตัวเลขคะแนนเด้ง
+  ctx.textAlign='center'; ctx.font='800 18px Kanit, sans-serif';
+  for(const p of popups){
+    ctx.globalAlpha = Math.max(0,p.life/50);
+    ctx.fillStyle = p.c;
+    ctx.fillText(p.text, p.x-cameraX, p.y);
+  }
+  ctx.globalAlpha = 1;
+  // [BUG-03 FIX] reset ctx text state so it doesn't leak into debug overlay or next frame
+  ctx.textAlign = 'left';
+  ctx.font = '14px Kanit, sans-serif';
+
+  // Debug overlay (วาดทับสุดท้ายเสมอ)
+  drawDebug();
+}
+
+function drawPlanet(p){
+  const x = p.x - cameraX*p.depth, y = p.y;
+  if(p.ring){
+    ctx.save(); ctx.translate(x,y); ctx.rotate(-0.4); ctx.scale(1,0.32);
+    ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.lineWidth=6;
+    ctx.beginPath(); ctx.arc(0,0,p.r*1.55,0,7); ctx.stroke(); ctx.restore();
+  }
+  const pg = ctx.createRadialGradient(x-p.r*0.3,y-p.r*0.3,p.r*0.2,x,y,p.r);
+  pg.addColorStop(0,p.c1); pg.addColorStop(1,p.c2);
+  ctx.fillStyle=pg; ctx.beginPath(); ctx.arc(x,y,p.r,0,7); ctx.fill();
+}
+
+function drawPlatform(s){
+  const x = s.x - cameraX, y = s.y;
+  if(x > W || x+s.w < 0) return;
+  // ผิวบน
+  const pg = ctx.createLinearGradient(0,y,0,y+s.h);
+  pg.addColorStop(0,'#4a2d7a'); pg.addColorStop(1,'#2a1550');
+  ctx.fillStyle = pg;
+  roundRect(x,y,s.w,s.h,8); ctx.fill();
+  ctx.fillStyle='rgba(255,217,61,.55)';
+  ctx.fillRect(x+6, y, s.w-12, 4);
+  // จุดดาวเล็ก ๆ บนแท่น
+  ctx.fillStyle='rgba(107,203,255,.4)';
+  for(let i=x+14;i<x+s.w-8;i+=26){ ctx.fillRect(i, y+12, 3, 3); }
+}
+
+function drawBlock(b){
+  const bob = Math.sin(frame*0.06 + b.x)*3 - b.bump;
+  const x = b.x - cameraX, y = b.y + bob;
+  if(x > W || x+b.w < 0) return;
+  if(b.used){
+    ctx.fillStyle='#3a2a5a';
+    roundRect(x,y,b.w,b.h,7); ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,.12)'; ctx.lineWidth=2; roundRect(x,y,b.w,b.h,7); ctx.stroke();
+    ctx.fillStyle='rgba(255,255,255,.22)'; ctx.fillRect(x+b.w/2-2, y+8, 4, b.h-16);
+    return;
+  }
+  ctx.save();
+  ctx.shadowColor='rgba(255,217,61,.7)'; ctx.shadowBlur=16;
+  const bg = ctx.createLinearGradient(0,y,0,y+b.h);
+  bg.addColorStop(0,'#FFE57A'); bg.addColorStop(1,'#E8A317');
+  ctx.fillStyle=bg; roundRect(x,y,b.w,b.h,7); ctx.fill();
+  ctx.restore();
+  // หมุดมุม
+  ctx.fillStyle='rgba(120,70,5,.7)';
+  [[6,6],[b.w-9,6],[6,b.h-9],[b.w-9,b.h-9]].forEach(([dx,dy])=>ctx.fillRect(x+dx,y+dy,3,3));
+  // เครื่องหมาย ?
+  ctx.fillStyle='#5a2d05'; ctx.textAlign='center'; ctx.font='800 26px Kanit, sans-serif';
+  ctx.fillText('?', x+b.w/2, y+b.h/2+10);
+}
+
+function drawStar(st){
+  const x = st.x - cameraX, y = st.y + Math.sin(frame*0.05+st.spin)*3;
+  if(x > W+20 || x < -20) return;
+  st.spin += 0.02;
+  ctx.save(); ctx.translate(x,y); ctx.rotate(Math.sin(frame*0.04+st.x)*0.2);
+  ctx.shadowColor='rgba(255,217,61,.8)'; ctx.shadowBlur=14;
+  ctx.fillStyle='#FFD93D'; ctx.beginPath();
+  for(let i=0;i<10;i++){
+    const ang=Math.PI/5*i - Math.PI/2, rad = i%2? st.r*0.45 : st.r;
+    ctx[i?'lineTo':'moveTo'](Math.cos(ang)*rad, Math.sin(ang)*rad);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function drawGoal(){
+  const x = GOAL_X - cameraX;
+  if(x > W+60 || x < -60) return;
+  // ฐานดาวเคราะห์เล็ก
+  const pg = ctx.createRadialGradient(x-6,GROUND_Y-4,4,x,GROUND_Y+6,40);
+  pg.addColorStop(0,'#6BE584'); pg.addColorStop(1,'#1d7a44');
+  ctx.fillStyle=pg; ctx.beginPath(); ctx.arc(x, GROUND_Y+14, 34, 0, 7); ctx.fill();
+  // เสาธง
+  ctx.fillStyle='#cfe8ff'; ctx.fillRect(x-2, GROUND_Y-150, 4, 160);
+  ctx.fillStyle='#FFD93D'; ctx.beginPath(); ctx.arc(x, GROUND_Y-150, 6, 0, 7); ctx.fill();
+  // ธง
+  const wave = Math.sin(frame*0.12)*4;
+  ctx.fillStyle='#FF5C7A';
+  ctx.beginPath();
+  ctx.moveTo(x+2, GROUND_Y-146);
+  ctx.lineTo(x+46+wave, GROUND_Y-130);
+  ctx.lineTo(x+2, GROUND_Y-112);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.font='600 15px Kanit, sans-serif'; ctx.textAlign='center';
+  ctx.fillText('🚩', x+22+wave, GROUND_Y-124);
+}
+
+function drawAstronaut(p){
+  const x = p.x - cameraX, y = p.y, w=p.w, h=p.h;
+  const f = p.facing;
+  const moving = p.onGround && Math.abs(p.vx) > 0.1;
+  const inAir  = !p.onGround;
+
+  // ----- คำนวณท่าทางตามการกดปุ่ม -----
+  const ph = p.walk;            // เฟสของการเดิน (เพิ่มขึ้นเมื่อกดซ้าย/ขวา)
+  let bob = 0, lean = 0;
+  let legFL=0, legFR=0, liftL=0, liftR=0;   // ขา: เลื่อนหน้า-หลัง + ยกขึ้น
+  let armL=0, armR=0;                         // แขน: แกว่งขึ้น-ลง
+
+  if(inAir){
+    // กระโดดขึ้น = ขางอเก็บ แขนยกขึ้น | ตกลง = กางขาเล็กน้อย
+    const up = p.vy < 0;
+    liftL = up ? 6 : 1;  liftR = up ? 4 : 3;
+    legFL = up ? 2 : -3; legFR = up ? -2 : 3;
+    armL = -8; armR = -8;
+    lean = up ? -0.05 : 0.06;
+  } else if(moving){
+    // เดิน = ขาสลับซ้าย-ขวา, แขนแกว่งสวนกัน, ตัวเด้งขึ้นลง, เอนไปข้างหน้า
+    legFL = Math.sin(ph)*4;            liftL = Math.max(0, Math.sin(ph))*5;
+    legFR = Math.sin(ph+Math.PI)*4;    liftR = Math.max(0, Math.sin(ph+Math.PI))*5;
+    armL = -Math.sin(ph)*5;            armR = Math.sin(ph)*5;
+    bob = Math.abs(Math.sin(ph))*2;
+    lean = 0.09;
+  } else {
+    // ยืนเฉย = หายใจขึ้นลงเบา ๆ
+    bob  = Math.sin(frame*0.08)*1.5;
+    armL = Math.sin(frame*0.08)*1.2;
+    armR = -Math.sin(frame*0.08)*1.2;
+  }
+
+  ctx.save();
+  ctx.translate(x + w/2, y + bob);
+  ctx.scale(f, 1);
+  // เอนตัวรอบ "เท้า" ให้ดูพุ่งไปตามทิศที่เดิน
+  ctx.translate(0, h); ctx.rotate(lean); ctx.translate(0, -h);
+  ctx.translate(-w/2, 0);
+
+  // เป้สะพายหลัง
+  ctx.fillStyle='#9aa3c7';
+  roundRect(w/2-9, 13, 7, 18, 3); ctx.fill();
+
+  // ขาหลัง (ซ้าย)
+  ctx.fillStyle='#c2c9e8';
+  roundRect(w/2-7+legFL, h-13-liftL, 6, 13, 3); ctx.fill();
+  ctx.fillStyle='#E8527F';
+  roundRect(w/2-8+legFL, h-5-liftL, 8, 5, 2); ctx.fill();
+  // ขาหน้า (ขวา)
+  ctx.fillStyle='#d7dcf2';
+  roundRect(w/2+1+legFR, h-13-liftR, 6, 13, 3); ctx.fill();
+  ctx.fillStyle='#FF6B9D';
+  roundRect(w/2+legFR, h-5-liftR, 8, 5, 2); ctx.fill();
+
+  // ลำตัวชุดอวกาศ
+  const bg = ctx.createLinearGradient(0,12,0,h-8);
+  bg.addColorStop(0,'#ffffff'); bg.addColorStop(1,'#cdd4ee');
+  ctx.fillStyle=bg; roundRect(w/2-11, 12, 22, h-20, 8); ctx.fill();
+
+  // แขน (แกว่งตามการเดิน / ยกขึ้นตอนกระโดด)
+  ctx.fillStyle='#e7ebfb';
+  roundRect(w/2-15, 16+armL, 6, 15, 3); ctx.fill();
+  roundRect(w/2+9,  16+armR, 6, 15, 3); ctx.fill();
+
+  // ไฟหน้าอก
+  ctx.fillStyle='#6BE584'; ctx.beginPath(); ctx.arc(w/2-3, 22, 2.4, 0, 7); ctx.fill();
+  ctx.fillStyle='#FFD93D'; ctx.beginPath(); ctx.arc(w/2+3, 22, 2.4, 0, 7); ctx.fill();
+
+  // หมวก
+  ctx.fillStyle='#ffffff'; ctx.beginPath(); ctx.arc(w/2, 8, 12, 0, 7); ctx.fill();
+  // กระจกหน้า
+  const vg = ctx.createLinearGradient(w/2-8,2,w/2+8,14);
+  vg.addColorStop(0,'#2b3f7a'); vg.addColorStop(1,'#1a2550');
+  ctx.fillStyle=vg; ctx.beginPath(); ctx.ellipse(w/2+1, 8, 8, 7, 0, 0, 7); ctx.fill();
+  // แสงสะท้อนกระจก
+  ctx.fillStyle='rgba(255,255,255,.65)';
+  ctx.beginPath(); ctx.ellipse(w/2-2, 5.5, 2.6, 1.8, -0.5, 0, 7); ctx.fill();
+
+  ctx.restore();
+}
+
+// ====================== Utility ======================
+function roundRect(x,y,w,h,r){
+  r = Math.min(r, w/2, h/2);
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+
+// ====================== DEBUG OVERLAY ======================
+function drawDebug(){
+  // ---- FPS (แสดงเสมอ มุมขวาบน) ----
+  const now = performance.now();
+  _fpsArr.push(1000 / Math.max(1, now - _lastFpsT));
+  _lastFpsT = now;
+  if(_fpsArr.length > 60) _fpsArr.shift();
+  _fps = Math.round(_fpsArr.reduce((a,b)=>a+b,0) / _fpsArr.length);
+
+  const fpsCol = _fps >= 55 ? '#00e87a' : _fps >= 30 ? '#FFD93D' : '#ff4444';
+  ctx.fillStyle = 'rgba(0,0,0,0.65)';
+  roundRect(W-84, 8, 76, 24, 6); ctx.fill();
+  ctx.font = 'bold 13px monospace';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = fpsCol;
+  ctx.fillText('FPS ' + _fps, W-10, 25);
+
+  // ---- 🐛 toggle button (มุมซ้ายล่าง แสดงเสมอ) ----
+  const dbX=8, dbY=H-34;
+  ctx.fillStyle = debugMode ? 'rgba(255,55,55,0.88)' : 'rgba(15,8,40,0.75)';
+  roundRect(dbX, dbY, 34, 26, 6); ctx.fill();
+  ctx.font = '15px serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('🐛', dbX+17, dbY+19);
+
+  if(!debugMode){ ctx.textAlign='left'; return; }
+
+  // ---- HITBOXES ----
+  ctx.save();
+  ctx.lineWidth = 1;
+
+  // แท่น / พื้น → แดงโปร่ง
+  ctx.strokeStyle = 'rgba(255,80,80,0.45)';
+  for(const s of SOLIDS){
+    const sx = s.x - cameraX;
+    if(sx > W || sx + s.w < 0) continue;
+    ctx.strokeRect(sx, s.y, s.w, s.h);
+  }
+
+  // กล่อง ? → ทอง (unused) / เทา (used)
+  ctx.lineWidth = 1.5;
+  for(const b of blocks){
+    const bx = b.x - cameraX;
+    if(bx > W || bx + b.w < 0) continue;
+    ctx.strokeStyle = b.used ? '#555' : '#FFD93D';
+    ctx.strokeRect(bx, b.y, b.w, b.h);
+  }
+
+  // ดาว → ฟ้าอมเขียว วงกลม
+  ctx.strokeStyle = '#00ffdd';
+  ctx.lineWidth = 1.5;
+  for(const st of stars){
+    if(st.got) continue;
+    const sx = st.x - cameraX;
+    if(sx > W+20 || sx < -20) continue;
+    ctx.beginPath(); ctx.arc(sx, st.y, st.r, 0, Math.PI*2); ctx.stroke();
+  }
+
+  // Player → เขียวสด + จุดกลาง
+  ctx.strokeStyle = '#00ff55';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(player.x - cameraX, player.y, player.w, player.h);
+  ctx.fillStyle = '#00ff55';
+  ctx.fillRect(player.x - cameraX + player.w/2 - 2, player.y + player.h/2 - 2, 4, 4);
+
+  // เส้นชัย → ม่วง dashed
+  const gx = GOAL_X - cameraX;
+  if(gx > -5 && gx < W+5){
+    ctx.strokeStyle = '#ff00ff';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 4]);
+    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.restore();
+
+  // ---- KEY STATE (มุมขวาล่าง) ----
+  const kbs = [
+    {k:'◀', v:keys.left,  bx:W-130},
+    {k:'▶', v:keys.right, bx:W-92},
+    {k:'▲', v:keys.jump,  bx:W-54},
+  ];
+  for(const kb of kbs){
+    ctx.fillStyle = kb.v ? 'rgba(255,215,50,0.95)' : 'rgba(10,5,30,0.72)';
+    roundRect(kb.bx, H-34, 32, 26, 5); ctx.fill();
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = kb.v ? '#1a1000' : '#777';
+    ctx.fillText(kb.k, kb.bx+16, H-15);
+  }
+
+  // ---- DEBUG PANEL (มุมซ้ายบน) ----
+  const used  = (blocks||[]).filter(b=>b.used).length;
+  const got   = (stars||[]).filter(s=>s.got).length;
+  const lh = 15, pw = 212;
+
+  const lines = [
+    {t:'── PLAYER ─────────────', h:true},
+    {t:' pos   x:' + (player.x|0).toString().padStart(4) + '  y:' + (player.y|0).toString().padStart(4)},
+    {t:' vel   vx:' + player.vx.toFixed(1).padStart(5) + '  vy:' + player.vy.toFixed(1).padStart(5)},
+    {t:' gnd:' + (player.onGround?'YES':'NO ') + '  face:' + (player.facing===1?'R':'L') + '  jL:' + player.jumpsLeft},
+    {t:' walk:' + player.walk.toFixed(2)},
+    {t:'── CAMERA ─────────────', h:true},
+    {t:' camX: ' + (cameraX|0)},
+    {t:'── GAME ───────────────', h:true},
+    {t:' state: ' + state + '   frame: ' + frame},
+    {t:' lives: ' + lives + '   score: ' + score},
+    {t:'── OBJECTS ────────────', h:true},
+    {t:' blocks: ' + used + '/' + (blocks||[]).length + ' used'},
+    {t:' stars:  ' + got  + '/' + (stars||[]).length  + ' got'},
+    {t:' parts:  ' + (particles||[]).length},
+  ];
+
+  const errCount = _errLog.length;
+  const panelH = lines.length * lh + 12 + (errCount ? errCount * lh + 26 : 0);
+
+  ctx.fillStyle = 'rgba(0,0,0,0.78)';
+  roundRect(8, 8, pw, panelH, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(107,203,255,0.2)';
+  ctx.lineWidth = 1;
+  roundRect(8, 8, pw, panelH, 7); ctx.stroke();
+
+  ctx.textAlign = 'left';
+  lines.forEach((l, i) => {
+    ctx.font = l.h ? 'bold 11px monospace' : '11px monospace';
+    ctx.fillStyle = l.h ? '#6BCBFF' : '#cccccc';
+    ctx.fillText(l.t, 14, 22 + i * lh);
+  });
+
+  // Error log section
+  if(errCount){
+    const ey = 22 + lines.length * lh + 8;
+    ctx.font = 'bold 11px monospace';
+    ctx.fillStyle = '#ff5555';
+    ctx.fillText('── ERRORS ─────────────', 14, ey);
+    _errLog.forEach((e, i) => {
+      ctx.font = '10px monospace';
+      ctx.fillStyle = '#ff9999';
+      ctx.fillText(e.slice(0, 30), 14, ey + 14 + i * lh);
+    });
+    // CLR button
+    ctx.fillStyle = 'rgba(180,0,0,0.65)';
+    roundRect(pw - 34, 10, 30, 14, 3); ctx.fill();
+    ctx.font = 'bold 9px monospace';
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.fillText('CLR', pw - 19, 20);
+  }
+
+  // Reset ctx state
+  ctx.textAlign = 'left';
+  ctx.font = '14px Kanit, sans-serif';
+}
+
+// ====================== Game Loop ======================
+function loop(){
+  // จัดคิวเฟรมถัดไป "ก่อน" เสมอ เพื่อไม่ให้ลูปหยุดทั้งเกมหากเกิดข้อผิดพลาด
+  requestAnimationFrame(loop);
+  try {
+    update();
+    draw();
+  } catch(err){
+    console.error('game loop error:', err);
+  }
+}
+
+// สร้างข้อมูลโลกของเกมไว้ตั้งแต่เฟรมแรก
+// (ก่อนหน้านี้ draw() ทำงานก่อนที่ object จะถูกสร้าง ทำให้ลูปหยุดและจอว่างเปล่า)
+resetLevel();
+loop();
+</script>
+</body>
+</html>
